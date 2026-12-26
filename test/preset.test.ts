@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildLanExtra,
   buildPrepareNandArgs,
-  computeLanPortFixup,
   findHostPort,
   formatLanForwardsForOverride,
   hashPresetContent,
@@ -153,7 +151,7 @@ test('buildPrepareNandArgs rejects presets without openwrt= profile', () => {
 
 test('lan-forwards parsing, protocol handling, and port lookup', () => {
   const fwds = parseLanForwards('8080:80, 8443:443/tcp;8022:22,8053:53/udp');
-  assert.equal(formatLanForwardsForOverride(fwds), '8080:80;8443:443;8022:22');
+  assert.equal(formatLanForwardsForOverride(fwds), '8080:80;8443:443;8022:22;8053:53/udp');
   assert.equal(findHostPort(fwds, 80), 8080);
   assert.equal(findHostPort(fwds, 22), 8022);
   assert.equal(findHostPort(fwds, 53), undefined);
@@ -162,32 +160,6 @@ test('lan-forwards parsing, protocol handling, and port lookup', () => {
   assert.throws(() => parseLanForwards('99999:22'), /Invalid port range/);
   assert.throws(() => parseLanForwards('8053:53/icmp'), /Invalid protocol/);
   assert.throws(() => parseLanForwards('bad'), /Invalid lan-forwards entry/);
-});
-
-test('buildLanExtra appends restrict=off and UDP hostfwd rules when UDP forwards exist', () => {
-  const tcpOnly = parseLanForwards('8080:80,8022:22');
-  assert.equal(buildLanExtra(tcpOnly, '192.168.1.1', ''), '');
-  assert.equal(buildLanExtra(tcpOnly, '192.168.1.1', ',ipv6=off'), ',ipv6=off');
-
-  const mixed = parseLanForwards('8022:22,8053:53,8053:53/udp');
-  assert.equal(
-    buildLanExtra(mixed, '192.168.1.1', ''),
-    ',restrict=off,hostfwd=udp:127.0.0.1:8053-192.168.1.1:53',
-  );
-  assert.equal(
-    buildLanExtra(mixed, '192.168.1.1', ',ipv6=off'),
-    ',restrict=off,hostfwd=udp:127.0.0.1:8053-192.168.1.1:53,ipv6=off',
-  );
-  assert.equal(
-    buildLanExtra(mixed, '192.168.1.1', ',restrict=on'),
-    ',hostfwd=udp:127.0.0.1:8053-192.168.1.1:53,restrict=on',
-  );
-});
-
-test('computeLanPortFixup rewrites openwrt-one gmac1-port=lan to lan1', () => {
-  assert.equal(computeLanPortFixup({ 'gmac1-port': 'lan' }, ''), 'gmac1-port=lan1');
-  assert.equal(computeLanPortFixup({ 'gmac1-port': 'lan' }, 'gmac1-port=lan1'), undefined);
-  assert.equal(computeLanPortFixup({ ports: 'wan:lan1:lan2:lan3:lan4' }, ''), undefined);
 });
 
 test('hashPresetContent is stable across CRLF and changes on edits', () => {

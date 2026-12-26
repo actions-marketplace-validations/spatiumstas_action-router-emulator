@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getKeeneticBoard } from './keenetic.ts';
 import type { PortForward, PresetData } from './types.ts';
 
 // Mirrors hw/arm/filogic/flash_chips.h as a
@@ -86,18 +87,20 @@ export function resolvePresetFile(emulatorDir: string, presetInput: string): Pre
           .sort()
           .join(', ')
       : '(none)';
-    throw new Error(`Preset '${presetInput}' not found. Available presets: ${available}`);
+    throw new Error(`Preset '${presetInput}' not found. Available presets: ${available || '(none)'}`);
   }
 
   const rawContent = fs.readFileSync(foundPath, 'utf8');
   const values = parsePresetIni(rawContent);
   const key = path.basename(foundPath, '.ini');
+  const keenetic = getKeeneticBoard(key);
   return {
     filePath: foundPath,
     key,
     name: values.name || key,
     contentHash: hashPresetContent(rawContent),
     values,
+    extraQemuArgs: keenetic?.extraQemuArgs,
   };
 }
 
@@ -244,34 +247,11 @@ export function parseLanForwards(raw: string): PortForward[] {
 }
 
 export function formatLanForwardsForOverride(forwards: PortForward[]): string {
-  // emulator.sh splits -o on commas and creates TCP hostfwd entries from lan-forwards.
   return forwards
-    .filter((f) => f.protocol === 'tcp')
-    .map((f) => `${f.hostPort}:${f.guestPort}`)
+    .map((f) =>
+      f.protocol === 'udp' ? `${f.hostPort}:${f.guestPort}/udp` : `${f.hostPort}:${f.guestPort}`,
+    )
     .join(';');
-}
-
-export function buildLanExtra(
-  forwards: PortForward[],
-  lanIp: string,
-  userLanExtra: string,
-): string {
-  const udpForwards = forwards.filter((f) => f.protocol === 'udp');
-  if (udpForwards.length === 0) return userLanExtra;
-
-  const parts: string[] = [];
-  // libslirp drops guest UDP replies when restrict=on (set by emulator.sh), even for hostfwd=udp.
-  if (!/(^|,)restrict=/.test(userLanExtra)) {
-    parts.push('restrict=off');
-  }
-  for (const f of udpForwards) {
-    parts.push(`hostfwd=udp:127.0.0.1:${f.hostPort}-${lanIp}:${f.guestPort}`);
-  }
-  const generated = `,${parts.join(',')}`;
-  if (!userLanExtra) return generated;
-  return userLanExtra.startsWith(',')
-    ? `${generated}${userLanExtra}`
-    : `${generated},${userLanExtra}`;
 }
 
 export function findHostPort(
@@ -280,19 +260,4 @@ export function findHostPort(
   protocol: 'tcp' | 'udp' = 'tcp',
 ): number | undefined {
   return forwards.find((f) => f.guestPort === guestPort && f.protocol === protocol)?.hostPort;
-}
-
-export function computeLanPortFixup(
-  preset: Record<string, string>,
-  machineOptions: string,
-): string | undefined {
-  // emulator.sh -l user always creates netdev id=lan1. Presets such as
-  // openwrt-one wire their single LAN port as "lan" instead of "lan1".
-  if ((preset.ports || '').split(':').includes('lan1')) return undefined;
-  for (const key of ['gmac0-port', 'gmac1-port'] as const) {
-    if (preset[key] === 'lan' && !machineOptions.includes(`${key}=`)) {
-      return `${key}=lan1`;
-    }
-  }
-  return undefined;
 }
