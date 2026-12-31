@@ -10,12 +10,12 @@
     "test": "node --experimental-strip-types --test test/*.test.ts"
   },
   "dependencies": {
-    "@actions/cache": "^4.0.0",
-    "@actions/core": "^1.11.1"
+    "@actions/cache": "^6.3.0",
+    "@actions/core": "^3.0.1"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
-    "esbuild": "^0.25.0",
-    "typescript": "^5.8.0"
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
   }
 }
